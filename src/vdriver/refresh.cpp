@@ -30,8 +30,8 @@ static void C_handle_refresh()
 
     if(windowRastersEnabled())
     {
-        PrimeTime((QElemPtr)&refresh_tm_task, 100);
         flushWindowFrontendScreenDamage();
+        PrimeTime((QElemPtr)&refresh_tm_task, 100);
         return;
     }
 

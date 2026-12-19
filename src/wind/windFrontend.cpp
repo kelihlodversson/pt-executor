@@ -317,8 +317,8 @@ void flushWindowFrontendScreenDamage() noexcept
         if(now >= nextScreenImport)
         {
             // Tight Toolbox event loops can poll much faster than the display.
-            nextScreenImport = now + std::chrono::milliseconds(16);
             imported = importLegacyScreen();
+            nextScreenImport = std::chrono::steady_clock::now() + std::chrono::milliseconds(16);
         }
     }
     if(imported || !screenDamage.empty())

@@ -11,7 +11,8 @@ import subprocess
 import tempfile
 
 
-def write_application(path, include_code=True, *, code1=None, size_resource=None, extra_resources=None):
+def write_application(path, include_code=True, *, code1=None, size_resource=None, extra_resources=None,
+                      data_fork=b""):
     # CODE 0 describes the A5 world and a single jump-table entry for CODE 1.
     jump_table = struct.pack(">4H", 0, 0x3F3C, 1, 0xA9F0)  # MOVE.W #1,-(SP); _LoadSeg
     code0 = struct.pack(">4I", 64, 1024 if code1 is not None else 0, len(jump_table), 32) + jump_table
@@ -31,10 +32,11 @@ def write_application(path, include_code=True, *, code1=None, size_resource=None
     header[1] = len(name)
     header[2:2 + len(name)] = name
     header[65:73] = b"APPLPTOS"
-    struct.pack_into(">I", header, 87, len(resource_fork))
+    struct.pack_into(">II", header, 83, len(data_fork), len(resource_fork))
     header[122:124] = bytes([129, 129])
     struct.pack_into(">H", header, 124, binascii.crc_hqx(header[:124], 0))
-    path.write_bytes(header + resource_fork + bytes(-len(resource_fork) % 128))
+    path.write_bytes(header + data_fork + bytes(-len(data_fork) % 128)
+                     + resource_fork + bytes(-len(resource_fork) % 128))
 
 
 def build_resource_fork(resources):
@@ -50,6 +52,47 @@ def build_resource_fork(resources):
     resource_map = struct.pack(">I4H", 0, 0, 0, 28, 28 + len(type_list)) + type_list
     fork_header = struct.pack(">4I", 256, 256 + len(data), len(data), 16 + len(resource_map))
     return fork_header.ljust(256, b"\0") + data + fork_header + resource_map
+
+
+def write_ppc_application(path):
+    # Exercise big-endian memory and a CFM import. A failed byte load goes
+    # to an illegal PPC system call instead of the Toolbox SysBeep callback.
+    code = struct.pack(">14I",
+                       0x7FE802A6,  # mflr r31
+                       0x3C601234,  # lis r3,0x1234
+                       0x9061FFFC,  # stw r3,-4(r1)
+                       0x8881FFFC,  # lbz r4,-4(r1)
+                       0x2C040012,  # cmpwi r4,0x12
+                       0x40820020,  # bne fail
+                       0x38600049,  # li r3,73
+                       0x81820008,  # lwz r12,8(r2) -> SysBeep transition vector
+                       0x800C0000,  # lwz r0,0(r12)
+                       0x7C0903A6,  # mtctr r0
+                       0x4E800421,  # bctrl
+                       0x7FE803A6,  # mtlr r31
+                       0x4E800020,  # blr
+                       0x44000002)  # fail: sc
+    data = bytes(12)  # Main transition vector and the SysBeep import slot.
+    names = b"InterfaceLib\0SysBeep\0"
+    imports = struct.pack(">5I2BH", 0, 0, 0, 1, 0, 0, 0, 0) + struct.pack(">I", 0x0200000D)
+    relocations = struct.pack(">HHIIHH", 1, 0, 2, 0, 0x4600, 0x4A00)  # TVector8, ImportRun
+    reloc_offset = 56 + len(imports) + 12
+    strings_offset = 56 + len(imports) + len(relocations)
+    loader = (struct.pack(">iIiIiI8I", 1, 0, -1, 0, -1, 0, 1, 1, 1, reloc_offset,
+                          strings_offset, strings_offset + len(names), 0, 0)
+              + imports + relocations + names)
+
+    sections = bytearray()
+    offset = 40 + 3 * 28
+    for kind, content in ((0, code), (1, data), (4, loader)):
+        size = len(content)
+        sections.extend(struct.pack(">i5I4B", -1, 0, size, size, size, offset, kind, 1, 2, 0))
+        offset += size
+    pef = struct.pack(">4s4s4s5IHHI", b"Joy!", b"peff", b"pwpc", 1, 0, 0, 0, 0, 3, 2, 0)
+    pef += sections + code + data + loader
+    cfrg = struct.pack(">8I", 0, 0, 1, 0, 0, 0, 0, 1)
+    cfrg += struct.pack(">4s4IhBB4IHBB", b"pwpc", 0, 0, 0, 0, 0, 1, 1, 0, len(pef), 0, 0, 44, 0, 0)
+    write_application(path, include_code=False, extra_resources={b"cfrg": (cfrg,)}, data_fork=pef)
 
 
 def check_launch(executor):

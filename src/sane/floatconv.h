@@ -42,6 +42,13 @@ inline ieee_t x80_to_ieee(const x80_t *x)
     if((exp & 0x7FFF) == 0x7FFF)
         mant |= 1LL<<63;
 
+#if defined(__m68k__) && __LDBL_MANT_DIG__ == 64
+    // The m68k long double ABI inserts a word of padding after the exponent.
+    static_assert(sizeof(ieee_t) == 12);
+    retval = {};
+    memcpy(&retval, &exp, 2);
+    memcpy((char *)&retval + 4, &mant, 8);
+#else
     if constexpr(sizeof(ieee_t) >= 10) // ASSUME for now that this is the right kind of extended FP
     {
         memcpy(&retval, &mant, 8);
@@ -54,6 +61,7 @@ inline ieee_t x80_to_ieee(const x80_t *x)
         bits |= (mant & ~(1ULL << 63ULL)) >> 11;
         std::memcpy(&retval, &bits, 8);
     }
+#endif
     return retval;
 }
 
@@ -62,6 +70,11 @@ inline void ieee_to_x80(ieee_t n, x80_t *x)
     uint64_t mant;
     uint16_t exp;
 
+#if defined(__m68k__) && __LDBL_MANT_DIG__ == 64
+    static_assert(sizeof(ieee_t) == 12);
+    memcpy(&exp, &n, 2);
+    memcpy(&mant, (char *)&n + 4, 8);
+#else
     if constexpr(sizeof(ieee_t) >= 10) // ASSUME for now that this is the right kind of extended FP
     {
         memcpy(&mant, &n, 8);
@@ -80,6 +93,7 @@ inline void ieee_to_x80(ieee_t n, x80_t *x)
         else
             mant |= 1ULL << 63;
     }
+#endif
 
     x->mantissa = mant;
     x->sgn_and_exp = exp;

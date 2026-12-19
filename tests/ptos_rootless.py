@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-from ptos_headless import qemu_command
+from ptos_headless import TARGET_DRIVERS, qemu_command
 from ptos_input_guest import write_input_application
 from rootless_guest import write_window_application
 from headless_smoke import build_resource_fork
@@ -114,8 +114,9 @@ def run(target, kernel, executor, work, screenshot=None, interactive=False, desk
             executable = teradesk / "DESKTOP.PRG"
             with executable.open("rb") as binary:
                 header = binary.read(20)
-            machine = 62 if target == "x32" else 40
-            if header[:6] != b"\x7fELF\x01\x01" or int.from_bytes(header[18:20], "little") != machine:
+            machine = {"x32": 62, "arm": 40, "m68k": 4}[target]
+            endian, encoding = ("big", 2) if target == "m68k" else ("little", 1)
+            if header[:6] != b"\x7fELF\x01" + bytes([encoding]) or int.from_bytes(header[18:20], endian) != machine:
                 raise ValueError(f"{executable} must be the native pTOS {target} build")
         shutil.copyfile(executable, stage / "DESKTOP.PRG")
         for name in ("DESKTOP.RSC", "ICONS.RSC", "CICONS.RSC"):
@@ -333,7 +334,7 @@ def verify_teradesk(qmp, log, wait, colours, screenshot, capture):
         time.sleep(0.06)
         button_edge(qmp, False)
         time.sleep(0.06)
-    wait(lambda output: re.search(r"SysBeep\(\s*91\s*\)", output))
+    wait(lambda output: re.search(r"SysBeep\(\s*91\s*\)", output), seconds=35)
     red, blue = (83, 91), (388, 212)
     wait(lambda _: colours(red, blue) == {red: (255, 0, 0), blue: (0, 0, 255)})
     if screenshot:
@@ -504,6 +505,10 @@ def verify_input(target, qmp, log, wait, colours, screenshot, capture):
     assert "ParaMac scene: GEM button" not in log(), "Drag leaked button input to GEM"
     tap(370, 171)
     stage(24, 2)
+    # A short suspension can preserve the highlight. Wait for the
+    # Window Manager's active title stripe before hitting the grow area.
+    red_stripe = (417, 110)
+    wait(lambda _: colours(red_stripe)[red_stripe] == (170, 170, 170))
 
     move(438, 268)
     button(True)
@@ -535,6 +540,8 @@ def verify_input(target, qmp, log, wait, colours, screenshot, capture):
 
     tap(380, 212)
     stage(24, 3)
+    blue_stripe = (395, 143)
+    wait(lambda _: colours(blue_stripe)[blue_stripe] == (170, 170, 170))
     move(405, 146)
     button(True)
     stage(66)
@@ -605,8 +612,11 @@ def verify_menus(target, qmp, log, wait, colours, screenshot, capture):
     wait(lambda _: any(pixel == (0, 0, 0) and before_submenu[point] != pixel
                        for point, pixel in colours(*submenu).items()))
     move(162, 46)
+    # The kernel pointer can reach the submenu before MenuSelect handles the
+    # motion. Wait for the item's highlighted background before releasing.
+    submenu_background = (140, 38)
+    wait(lambda _: colours(submenu_background)[submenu_background] == (0, 0, 0))
     if screenshot:
-        colours(menu)
         shutil.copyfile(capture, screenshot)
     button_edge(qmp, False)
     stage(82)
@@ -633,6 +643,8 @@ def verify_menus(target, qmp, log, wait, colours, screenshot, capture):
     qmp("input-send-event", events=[{"type": "rel", "data": {"axis": "x", "value": 1}}])
     wait(lambda output: "ParaMac scene: GEM released display" in output)
     wait(lambda output: "ParaMac scene: menu height 26" in output)
+    # Use the position after the release motion for the next relative move.
+    wait(lambda output: "ParaMac scene: pointer 621 320" in output)
 
     tap(310, 129)
     wait(lambda _: colours(bar)[bar] == gem_bar)
@@ -667,7 +679,7 @@ def verify_menus(target, qmp, log, wait, colours, screenshot, capture):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=("x32", "arm"))
+    parser.add_argument("target", choices=TARGET_DRIVERS)
     parser.add_argument("kernel", type=Path)
     parser.add_argument("executor", type=Path)
     parser.add_argument("--screenshot", type=Path, help="save the interleaved scene as a PPM image")

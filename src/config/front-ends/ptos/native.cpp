@@ -34,6 +34,10 @@ namespace
 std::atomic<int> wheelDelta{0};
 static_assert(decltype(wheelDelta)::is_always_lock_free);
 
+#if defined(__m68k__)
+// pTOS delivers classic pointer callbacks with WORD arguments in D0/D1.
+__attribute__((fastcall))
+#endif
 void wheelCallback(int16_t, int16_t amount)
 {
 #if defined(__x86_64__)
@@ -64,7 +68,7 @@ public:
     ~SharedSurface() override
     {
         trap_1_wll(GEMDOS_MUNMAP, reinterpret_cast<long>(pixels), layout.stride * layout.height);
-        Fclose(fd);
+        trap_1_wl(GEMDOS_FCLOSE32, fd);
     }
 
     const int32_t fd;
@@ -87,7 +91,7 @@ public:
         takeWheel();
         disarm();
         if(keyboardFd_ >= 0)
-            Fclose(keyboardFd_);
+            trap_1_wl(GEMDOS_FCLOSE32, keyboardFd_);
         call(CUIS_ENDPOINT_FD, session_, CUIS_FD_RELEASE);
         call(CUIS_SESSION_END, session_);
     }
@@ -97,12 +101,12 @@ public:
         waitFd_ = call(CUIS_ENDPOINT_FD, session_, CUIS_FD_ACQUIRE);
         if(waitFd_ < 0)
             return false;
-        keyboardFd_ = trap_1_wll(GEMDOS_FOPEN32,
+        keyboardFd_ = trap_1_wlw(GEMDOS_FOPEN32,
                                  reinterpret_cast<long>(KBD_PATH), 0x0100); // GEMDOS_O_NDELAY
         if(keyboardFd_ < 0)
             return false;
         const ULONG session = session_;
-        if(trap_1_wlll(GEMDOS_FCNTL32, keyboardFd_,
+        if(trap_1_wllw(GEMDOS_FCNTL32, keyboardFd_,
                        reinterpret_cast<long>(&session), KBD_BIND_SESSION) < 0)
             return false;
         const auto mailbox = call(CUIS_ENDPOINT_FD, session_, CUIS_FD_MESSAGE,
@@ -469,7 +473,7 @@ public:
                                             MAP_SHARED, fd, 0);
         if(address <= 0)
         {
-            Fclose(fd);
+            trap_1_wl(GEMDOS_FCLOSE32, fd);
             return nullptr;
         }
         try
@@ -479,7 +483,7 @@ public:
         catch(...)
         {
             trap_1_wll(GEMDOS_MUNMAP, address, bytes);
-            Fclose(fd);
+            trap_1_wl(GEMDOS_FCLOSE32, fd);
             throw;
         }
     }
@@ -705,7 +709,7 @@ private:
 
     long control(short operation, const void* argument)
     {
-        return trap_1_wlll(GEMDOS_FCNTL32, waitFd_, reinterpret_cast<long>(argument), operation);
+        return trap_1_wllw(GEMDOS_FCNTL32, waitFd_, reinterpret_cast<long>(argument), operation);
     }
 
     bool arm()

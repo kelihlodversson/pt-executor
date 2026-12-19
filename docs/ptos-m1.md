@@ -1,8 +1,8 @@
 # ParaMac on pTOS x32 and ARM
 
 M1 develops headless ParaMac for x86-64 x32 and ARMv7-A in parallel. CMake
-selects x32 by default and provides a toolchain file for ARM. M9 covers native
-m68k and the CUIS/CDIS frontend is tracked separately. Use
+selects x32 by default and provides a toolchain file for ARM. See
+[M9](ptos-m9.md) for the MMU-based pTOS/m68k host. Use
 [Executor 2000](https://github.com/autc04/executor) for hosted runtime builds.
 
 ## Build-host generators

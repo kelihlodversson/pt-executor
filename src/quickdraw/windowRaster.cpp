@@ -266,6 +266,26 @@ bool sameScreenLayout(const WindowSurface& a, const WindowSurface& b)
                            && a.content == b.content));
 }
 
+bool sameScreenBytes(const uint8_t* a, const uint8_t* b, size_t count)
+{
+#if PARAMAC_PTOS && defined(__m68k__)
+    // ptLibc's byte-by-byte memcmp is expensive on a whole screen. Use
+    // fixed-size copies so the compiler can compare native words directly.
+    while(count >= sizeof(uint32_t))
+    {
+        uint32_t first, second;
+        std::memcpy(&first, a, sizeof(first));
+        std::memcpy(&second, b, sizeof(second));
+        if(first != second)
+            return false;
+        a += sizeof(first);
+        b += sizeof(second);
+        count -= sizeof(first);
+    }
+#endif
+    return std::memcmp(a, b, count) == 0;
+}
+
 void projectScreenRect(WindowRect rect, WindowPtr only = nullptr)
 {
     const auto screen = legacyScreen.pixels;
@@ -309,7 +329,7 @@ bool importScreenRect(WindowRect rect)
     if(!valid(rect))
         return false;
     if(rect == screen.bounds
-       && !std::memcmp(screen.data, shadow.data, legacyScreen.shadow.size()))
+       && sameScreenBytes(screen.data, shadow.data, legacyScreen.shadow.size()))
         return false;
 
     bool damaged = false;
@@ -317,7 +337,7 @@ bool importScreenRect(WindowRect rect)
     {
         const int first = screen.bit(rect.left) / 8;
         const int last = (screen.bit(rect.right) + 7) / 8;
-        if(!std::memcmp(screen.row(y) + first, shadow.row(y) + first, last - first))
+        if(sameScreenBytes(screen.row(y) + first, shadow.row(y) + first, last - first))
             continue;
         for(const auto span : legacyScreen.spans[y])
         {

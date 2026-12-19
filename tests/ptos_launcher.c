@@ -17,6 +17,14 @@ int main(void)
     if(smoke != 0)
         return 1;
 
+#if defined(__m68k__)
+    puts("ParaMac smoke: PPC BEGIN");
+    long ppc = launch("C:\\PPC.BIN", NULL);
+    printf("ParaMac smoke: PPC exit %ld\n", ppc);
+    if(ppc != 0)
+        return 1;
+#endif
+
     long missing = launch("MISSING.BIN", NULL);
     long document = launch("DOCUMENT.TXT", NULL);
     long damaged = launch("DAMAGED.BIN", NULL);

@@ -77,6 +77,12 @@ jobs:
             kernel_config: virt-arm-desktop
             kernel_image: virt-arm.elf
             qemu_packages: qemu-system-arm
+          - target: m68k
+            sdk_arch: m68k
+            sdk_root: /opt/ptos/m68k
+            kernel_config: virt-m68k-desktop
+            kernel_image: virt-m68k.elf
+            qemu_packages: qemu-system-misc
     env:
       PTOS_SDK_VERSION: '1.0.7'
       PTOS_TARGET: ${{ matrix.target }}

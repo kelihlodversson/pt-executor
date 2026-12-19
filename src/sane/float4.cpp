@@ -39,7 +39,7 @@ using namespace Executor;
 
 #endif
 
-#if defined(mc68000)
+#if defined(mc68000) && defined(__HAVE_68881__)
 
 /* This table maps bits in the 68881 FPCR to bits in the SANE environment
  * word.  This bit number of the fpcr bit is the index into the table.
@@ -198,7 +198,7 @@ void Executor::C_ROMlib_Fsetenv(GUEST<INTEGER> *dp, INTEGER sel)
     halts_enabled = env & 0x1F;
     env &= ~0x1F;
 
-#if defined(mc68000)
+#if defined(mc68000) && defined(__HAVE_68881__)
     {
         ULONGINT fpcr, fpsr;
 
@@ -209,7 +209,7 @@ void Executor::C_ROMlib_Fsetenv(GUEST<INTEGER> *dp, INTEGER sel)
         /* Grab the fpcr + fpsr and zero out the bits we might set.  We'll
      * preserve all of the bits we never affect.
      */
-        asm("fmovel fpcr, %0 ; fmovel fpsr, %0"
+        asm("fmovel fpcr, %0 ; fmovel fpsr, %1"
             : "=g"(fpcr), "=g"(fpsr));
         fpcr &= ~FPCR_BITS_WE_USE;
         fpsr &= ~FPSR_BITS_WE_USE;
@@ -319,7 +319,7 @@ void Executor::C_ROMlib_Fgetenv(GUEST<INTEGER> *dp, INTEGER sel)
 {
     unsigned short env;
 
-#if defined(mc68000)
+#if defined(mc68000) && defined(__HAVE_68881__)
     ULONGINT fpcr, fpsr;
 
     /* Default to all zero bits. */

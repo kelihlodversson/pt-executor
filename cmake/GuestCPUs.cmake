@@ -38,3 +38,6 @@ add_custom_command(
 add_library(PowerCore "${powercore_sources}/PowerCore.cc"
     "${powercore_sources}/PowerCoreTemplate.cc" ${powercore_tables})
 target_include_directories(PowerCore PUBLIC PowerCore/include PRIVATE "${powercore_generated}")
+if(PARAMAC_PTOS AND CMAKE_SYSTEM_PROCESSOR STREQUAL m68k)
+    target_compile_definitions(PowerCore PRIVATE BIGENDIAN)
+endif()

@@ -18,19 +18,26 @@ namespace Executor
 
 struct LocalVolumeStats
 {
+#if PARAMAC_PTOS && defined(__m68k__)
+    // The SDK exposes lock-free 32-bit atomics on MMU m68k.
+    using Counter = std::atomic<uint32_t>;
+#else
+    using Counter = std::atomic<uint64_t>;
+#endif
+
     // Number of fs::directory_iterator scans that actually ran.
-    std::atomic<uint64_t> directoryIterations { 0 };
+    Counter directoryIterations { 0 };
     // Entries visited by those scans (after the hidden-name filter).
-    std::atomic<uint64_t> entriesSeen { 0 };
+    Counter entriesSeen { 0 };
     // Item objects constructed by the item factory.
-    std::atomic<uint64_t> itemsConstructed { 0 };
+    Counter itemsConstructed { 0 };
     // Per-entry factory probes (the format gauntlet in
     // ItemFactory::createRepForFile, run from FileItem::ensureMaterialized).
-    std::atomic<uint64_t> factoryProbes { 0 };
+    Counter factoryProbes { 0 };
     // Count-stage directory scans (readdir tally; no items constructed).
-    std::atomic<uint64_t> countScans { 0 };
+    Counter countScans { 0 };
     // ".bin" files probed to derive a Mac name (NameResolve only).
-    std::atomic<uint64_t> nameProbes { 0 };
+    Counter nameProbes { 0 };
 };
 
 inline LocalVolumeStats& localVolumeStats()
